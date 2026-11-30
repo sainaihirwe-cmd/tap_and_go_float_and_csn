@@ -1620,9 +1620,19 @@ function SuperagentDashboard({ language, activeTab, onMessage }) {
         method: editing ? 'PATCH' : 'POST',
         body: JSON.stringify({ name, phone, place, zone })
       });
+      setAgents(current => editing
+        ? current.map(agent => String(agent._id) === String(result._id) ? result : agent)
+        : [result, ...current.filter(agent => String(agent._id) !== String(result._id))]);
       setFormOpen(false);
-      await refresh();
-      onMessage(translate(language, editing ? 'Agent details updated.' : 'Agent profile created. Ask an administrator to create the agent login and POS access.'));
+      const successMessage = translate(language, editing
+        ? 'Agent details updated.'
+        : 'Agent profile created. Ask an administrator to create the agent login and POS access.');
+      try {
+        await refresh();
+        onMessage(successMessage);
+      } catch (problem) {
+        onMessage(`${successMessage} ${translate(language, 'Dashboard refresh failed')}: ${translate(language, problem.message)}`);
+      }
     } catch (problem) {
       setError(translate(language, problem.message));
     } finally {
