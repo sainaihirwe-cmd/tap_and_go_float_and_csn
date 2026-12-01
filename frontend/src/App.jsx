@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import 'leaflet/dist/leaflet.css';
 import { io } from 'socket.io-client';
 import { Activity, BarChart3, Bell, ClipboardList, FileText, LayoutDashboard, MapPin, MessageSquare, MessagesSquare, RefreshCw, Search, Send, Settings, Truck, UserPlus, Users } from 'lucide-react';
+import { NewDispatchModal } from './dashboard/NewDispatchModal.jsx';
 import { OverviewPage, DispatchPage, MessagesPage, ReportsPage, SettingsPage } from './dashboard/index.js';
 
 const demoAgents = [
@@ -176,10 +177,12 @@ function Dashboard({admin}){
   const sendAgentAdminMessage=async(id,text)=>{try{const res=await apiFetch(`/api/admin/agent-inbox/${id}/messages`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text})});if(!res.ok)throw Error((await responseData(res,'Agent message')).error);setToast('Message sent.');refresh();return true}catch(error){setToast(error.message);return false}};
   const sendDistributorMessage=async(id,text)=>{try{const res=await apiFetch(`/api/admin/distributor-inbox/${id}/messages`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text})});if(!res.ok)throw Error((await responseData(res,'Distributor message')).error);setToast('Message sent.');refresh();return true}catch(error){setToast(error.message);return false}};
   const sendSuperagentMessage=async(id,text)=>{try{const res=await apiFetch(`/api/admin/superagent-inbox/${id}/messages`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text})});if(!res.ok)throw Error((await responseData(res,'Superagent message')).error);setToast('Message sent.');refresh();return true}catch(error){setToast(error.message);return false}};
-  const onSelectAlert=useCallback(async(alert)=>{await openDispatch(alert)},[openDispatch]);
-  const onNewDispatch=useCallback(async()=>{const openAlerts=alerts.filter(a=>a.state==='open');if(!openAlerts.length){setToast('No open support requests to dispatch.');return}const nearest=openAlerts[0];await openDispatch(nearest)},[alerts,openDispatch]);
+  const [newDispatchOpen,setNewDispatchOpen]=useState(false);
+  const [newDispatchAlertId,setNewDispatchAlertId]=useState('');
+  const onSelectAlert=useCallback(alert=>{setNewDispatchAlertId(alert?._id||'');setNewDispatchOpen(true)},[]);
+  const onNewDispatch=useCallback(()=>{setNewDispatchAlertId('');setNewDispatchOpen(true)},[]);
   const onReviewSettlement=useCallback(async(report,status)=>{try{const res=await apiFetch(`/api/float-settlements/${report._id}`,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({status})});if(!res.ok)throw Error((await responseData(res,'Settlement review')).error);setToast(status==='approved'?'Settlement approved and float credited.':'Settlement rejected.');refresh()}catch(error){setToast(error.message)}},[]);
-  const onAssignAgent=useCallback(async(alert)=>{await openDispatch(alert)},[openDispatch]);
+  const onAssignAgent=useCallback(alert=>{setNewDispatchAlertId(alert?._id||'');setNewDispatchOpen(true)},[]);
   const onMessage=useCallback(msg=>{setToast(msg);setTimeout(()=>setToast(''),4000)},[]);
   const onProfileSaved=useCallback(async(profile)=>{try{const res=await apiFetch('/api/auth/profile',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(profile)});if(!res.ok)throw Error((await responseData(res,'Profile update')).error);setToast('Profile updated');}catch(error){setToast(error.message)}},[]);
   const notifications=useMemo(()=>{const items=[];if(alerts.length)items.push({id:'alerts',title:'Open support requests',detail:`${alerts.length} agent${alerts.length===1?'':'s'} need float support`,kind:'alert',time:'Now',view:'dispatch'});if(dispatches.some(d=>d.status==='assigned'))items.push({id:'dispatches',title:'Active dispatches',detail:`${dispatches.filter(d=>d.status==='assigned').length} float transfers in progress`,kind:'info',time:'Now',view:'dispatch'});if(settlements.some(s=>s.status==='pending'))items.push({id:'settlements',title:'Pending settlements',detail:`${settlements.filter(s=>s.status==='pending').length} bank slips await review`,kind:'info',time:'Now',view:'reports'});if(superagentDeletionRequests.some(r=>r.status==='pending'))items.push({id:'deletions',title:'Deletion requests',detail:`${superagentDeletionRequests.filter(r=>r.status==='pending').length} requests awaiting review`,kind:'warning',time:'Now',view:'superagentRequests'});return items},[alerts,dispatches,settlements,superagentDeletionRequests]);
@@ -225,6 +228,7 @@ function Dashboard({admin}){
           <div className="sidebar-footer"><i/><span>Secure admin workspace</span></div>
         </nav>
         <main className="main-content">
+          {newDispatchOpen&&<NewDispatchModal alerts={alerts} initialAlertId={newDispatchAlertId} apiFetch={apiFetch} onClose={()=>setNewDispatchOpen(false)} onCreated={()=>{setNewDispatchOpen(false);setToast('Dispatch created and distributor notified.');refresh()}}/>}
           {toast&&<div className="toast" role="alert">{toast}</div>}
           {renderView(view)}
         </main>
