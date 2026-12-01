@@ -122,11 +122,45 @@ function sendStaffAccessEmailAsync({ email, name, role, token, mode, subject, de
 
 function escapeHtml(value) {
   return String(value)
-    .replace(/&/g, '&')
-    .replace(/</g, '<')
-    .replace(/>/g, '>')
-    .replace(/"/g, '\\"')
-    .replace(/'/g, "'");
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
-module.exports = { createInvitationToken, ensureInvitationConfigured, sendStaffInvitation, sendStaffInvitationAsync, sendStaffPasswordReset, sendStaffPasswordResetAsync, sendEmail, sendEmailAsync };
+function generateTemporaryPassword() {
+  const upper = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+  const lower = 'abcdefghijkmnopqrstuvwxyz';
+  const digits = '23456789';
+  const all = upper + lower + digits;
+  const pick = chars => chars[crypto.randomInt(chars.length)];
+  const chars = [pick(upper), pick(lower), pick(digits)];
+  while (chars.length < 14) chars.push(pick(all));
+  for (let i = chars.length - 1; i > 0; i--) {
+    const j = crypto.randomInt(i + 1);
+    [chars[i], chars[j]] = [chars[j], chars[i]];
+  }
+  return chars.join('');
+}
+
+// Emails the new account holder their sign-in email and password.
+function sendStaffCredentialsAsync({ email, name, role, password }) {
+  const html = `<p>Hello ${escapeHtml(name || role)},</p>`
+    + `<p>Your Tap &amp; Go ${escapeHtml(role)} account has been created by an administrator. Use these details to sign in:</p>`
+    + `<p><strong>Email:</strong> ${escapeHtml(email)}<br><strong>Password:</strong> ${escapeHtml(password)}</p>`
+    + `<p>Sign in to the Tap &amp; Go app with the email and password above. Please keep them private.</p>`
+    + `<p>If you were not expecting this email, contact your administrator.</p>`;
+  sendEmailAsync({ to: email, subject: `Your Tap & Go ${role} account login`, html });
+}
+
+function ensureEmailConfigured() {
+  if (!process.env.EMAIL_USER || !process.env.EMAIL_PASS) {
+    throw Object.assign(
+      new Error('Email is not configured. Set EMAIL_USER and EMAIL_PASS on the backend so login details can be sent.'),
+      { status: 503, expose: true }
+    );
+  }
+}
+
+module.exports = { generateTemporaryPassword, sendStaffCredentialsAsync, ensureEmailConfigured, createInvitationToken, ensureInvitationConfigured, sendStaffInvitation, sendStaffInvitationAsync, sendStaffPasswordReset, sendStaffPasswordResetAsync, sendEmail, sendEmailAsync };

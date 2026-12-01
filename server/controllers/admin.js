@@ -1,5 +1,6 @@
 module.exports = (context) => {
   const { finishAgentShift, finishDistributorShift } = require('../utils/shifts');
+  const { generateTemporaryPassword, sendStaffCredentialsAsync, ensureEmailConfigured } = require('../utils/email');
   const { app, io, mongoose, crypto, axios, getRoute, Agent, Distributor, Alert, Dispatch, Transaction, FloatSettlement, CommuterLog, OperationalEvent, AdminProfile, MobileAccount, CommuterAccount, DistributorInbox, SuperagentInbox, SuperagentDeletionRequest, lowFloatThreshold, adminEmail, adminPassword, authSecret, allowedOrigins, sosThreshold, distributorLocationMaxAgeMs, dispatchSearchRadiusMeters, bankSlipUpload, validPoint, mobileProfileUpdates, publicIdQuery, broadcast, notifyAssignedDistributor, notifyLowFloat, issueAdminSession, issueMobileSession, verifySignedToken, requireMobile, mobileEntityQuery, sessionFromToken, sessionFromRequest, requireAdmin, hashPassword, passwordMatchesHash, mobileAccountView, backfillProfilePasswordHashes, passwordMatchesConfig, setAdminCookie, apiError, createInvitationToken, ensureInvitationConfigured, sendStaffInvitation, sendStaffInvitationAsync, sendStaffPasswordReset, sendStaffPasswordResetAsync } = context;
 app.get('/api/admin/mobile-accounts', requireAdmin, async (_req, res) => {
   try {
@@ -38,7 +39,9 @@ app.post('/api/admin/mobile-accounts', requireAdmin, async (req, res) => {
       CommuterAccount.exists({ email })
     ]);
     if (adminExists || commuterExists) return res.status(409).json({ error: 'This email address is already in use.' });
-    const useProvidedPassword = Boolean(providedPassword);
+    ensureEmailConfigured();
+    const loginPassword = providedPassword || generateTemporaryPassword();
+    const useProvidedPassword = true;
     if (role === 'superagent') {
       const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
       const managedAgentIds = Array.isArray(req.body?.managedAgentIds) ? [...new Set(req.body.managedAgentIds.map(String))] : [];
@@ -50,7 +53,7 @@ app.post('/api/admin/mobile-accounts', requireAdmin, async (req, res) => {
       ]);
       if (assigned) return res.status(409).json({ error: 'One or more agents are already assigned to another active Superagent.' });
       if (agents.length !== managedAgentIds.length) return res.status(400).json({ error: 'Every assigned agent must be active.' });
-      const passwordHash = useProvidedPassword ? hashPassword(providedPassword) : hashPassword(crypto.randomBytes(32).toString('hex'));
+      const passwordHash = hashPassword(loginPassword);
       const [superagent] = await MobileAccount.create([{
         role,
         name,
@@ -61,18 +64,12 @@ app.post('/api/admin/mobile-accounts', requireAdmin, async (req, res) => {
         inviteExpiresAt: useProvidedPassword ? undefined : (() => { const invite = createInvitationToken(); return invite.expiresAt; })(),
         setupPending: !useProvidedPassword
       }]);
-      if (!useProvidedPassword) {
-        const invite = createInvitationToken();
-        superagent.inviteTokenHash = invite.tokenHash;
-        superagent.inviteExpiresAt = invite.expiresAt;
-        await superagent.save();
-        sendStaffInvitationAsync({ email, name, role, token: invite.token });
-      }
+      sendStaffCredentialsAsync({ email, name, role, password: loginPassword });
       return res.status(201).json({ id: String(superagent._id), role, name, email, active: superagent.active, setupPending: !useProvidedPassword });
     }
     if (!mongoose.isValidObjectId(recordId)) return res.status(400).json({ error: 'Choose an existing profile.' });
     const Model = role === 'agent' ? Agent : Distributor;
-    const passwordHash = useProvidedPassword ? hashPassword(providedPassword) : hashPassword(crypto.randomBytes(32).toString('hex'));
+    const passwordHash = hashPassword(loginPassword);
     const record = await Model.findById(recordId).select('_id name');
     if (!record) {
       const error = new Error('The selected profile was not found.');
@@ -93,9 +90,7 @@ app.post('/api/admin/mobile-accounts', requireAdmin, async (req, res) => {
       inviteExpiresAt: invite?.expiresAt,
       setupPending: !useProvidedPassword
     });
-    if (!useProvidedPassword && invite) {
-      sendStaffInvitationAsync({ email, name: profileName, role, token: invite.token });
-    }
+    sendStaffCredentialsAsync({ email, name: profileName, role, password: loginPassword });
     res.status(201).json({ id: String(account._id), role: account.role, email: account.email, active: account.active, setupPending: !useProvidedPassword });
   } catch (error) { apiError(res, error); }
 });
@@ -348,12 +343,11 @@ app.post('/api/admin/agents', requireAdmin, async (req, res) => {
     if (superagentId && !mongoose.isValidObjectId(superagentId)) return res.status(400).json({ error: 'Choose a valid active Superagent.' });
     const openingFloat = Number(req.body?.openingFloat ?? 0);
     if (!Number.isFinite(openingFloat) || openingFloat < 0) return res.status(400).json({ error: 'Opening float must be a non-negative amount.' });
-    const useProvidedPassword = Boolean(password);
-    if (!useProvidedPassword) {
-      ensureInvitationConfigured();
-    }
-    const invite = useProvidedPassword ? null : createInvitationToken();
-    const passwordHash = useProvidedPassword ? hashPassword(password) : hashPassword(crypto.randomBytes(32).toString('hex'));
+    ensureEmailConfigured();
+    const loginPassword = password || generateTemporaryPassword();
+    const useProvidedPassword = true;
+    const invite = null;
+    const passwordHash = hashPassword(loginPassword);
     let agent;
     let account;
     let transaction;
@@ -415,9 +409,7 @@ app.post('/api/admin/agents', requireAdmin, async (req, res) => {
       if (cleanupErrors.length) console.error('Agent creation rollback was incomplete:', cleanupErrors);
       throw error;
     }
-    if (!useProvidedPassword && invite) {
-      sendStaffInvitationAsync({ email, name: agent.name, role: 'agent', token: invite.token });
-    }
+    sendStaffCredentialsAsync({ email, name: agent.name, role: 'agent', password: loginPassword });
     broadcast('agent:telemetry', agent);
     let warning;
     if (agent.floatBalance <= lowFloatThreshold(agent)) {
@@ -440,12 +432,11 @@ app.post('/api/admin/distributors', requireAdmin, async (req, res) => {
   try {
     const { email, password } = mobileCredentialsInput(req.body);
     const updates = adminProfileInput(req.body, 'distributor');
-    const useProvidedPassword = Boolean(password);
-    if (!useProvidedPassword) {
-      ensureInvitationConfigured();
-    }
-    const invite = useProvidedPassword ? null : createInvitationToken();
-    const passwordHash = useProvidedPassword ? hashPassword(password) : hashPassword(crypto.randomBytes(32).toString('hex'));
+    ensureEmailConfigured();
+    const loginPassword = password || generateTemporaryPassword();
+    const useProvidedPassword = true;
+    const invite = null;
+    const passwordHash = hashPassword(loginPassword);
     let distributor;
     let account;
     try {
@@ -472,9 +463,7 @@ app.post('/api/admin/distributors', requireAdmin, async (req, res) => {
       }
       throw error;
     }
-    if (!useProvidedPassword && invite) {
-      sendStaffInvitationAsync({ email, name: distributor.name, role: 'distributor', token: invite.token });
-    }
+    sendStaffCredentialsAsync({ email, name: distributor.name, role: 'distributor', password: loginPassword });
     broadcast('distributor:location', distributor);
     res.status(201).json({
       profile: distributor,
@@ -490,11 +479,9 @@ app.patch('/api/admin/:role(agents|distributors)/:id', requireAdmin, async (req,
     const updates = adminProfileInput(req.body, role);
     const { email, password } = mobileCredentialsInput(req.body);
     const Model = role === 'agent' ? Agent : Distributor;
-    const useProvidedPassword = Boolean(password);
-    if (!useProvidedPassword) {
-      ensureInvitationConfigured();
-    }
-    const invite = useProvidedPassword ? null : createInvitationToken();
+    const loginPassword = password || generateTemporaryPassword();
+    const useProvidedPassword = true;
+    const invite = null;
     const session = await mongoose.startSession();
     let profile;
     let account;
@@ -517,7 +504,7 @@ app.patch('/api/admin/:role(agents|distributors)/:id', requireAdmin, async (req,
           account.sessionVersion += 1;
           await account.save({ session });
         } else {
-          const passwordHash = useProvidedPassword ? hashPassword(password) : hashPassword(crypto.randomBytes(32).toString('hex'));
+          const passwordHash = hashPassword(loginPassword);
           [account] = await MobileAccount.create([{
             role,
             [role]: profile._id,
@@ -527,12 +514,12 @@ app.patch('/api/admin/:role(agents|distributors)/:id', requireAdmin, async (req,
             inviteExpiresAt: invite?.expiresAt,
             setupPending: !useProvidedPassword
           }], { session });
-          sendInvitation = !useProvidedPassword;
+          sendInvitation = true;
         }
       });
     } finally { await session.endSession(); }
-    if (sendInvitation && invite) {
-      sendStaffInvitationAsync({ email, name: profile.name, role, token: invite.token });
+    if (sendInvitation) {
+      sendStaffCredentialsAsync({ email, name: profile.name, role, password: loginPassword });
     }
     if (account) io.in(`mobile:${account._id}`).disconnectSockets(true);
     if (role === 'agent') broadcast('agent:telemetry', profile);
