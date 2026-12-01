@@ -11,7 +11,7 @@ function createInvitationToken() {
 }
 
 function ensureInvitationConfigured() {
-  if ((!process.env.BREVO_API_KEY && (!process.env.EMAIL_USER || !process.env.EMAIL_PASS)) || !process.env.FRONTEND_URL) {
+  if (((!process.env.EMAIL_USER || !process.env.EMAIL_PASS)) || !process.env.FRONTEND_URL) {
     throw Object.assign(
       new Error('Email invitations are not configured. Set EMAIL_USER, EMAIL_PASS, and FRONTEND_URL on the backend.'),
       { status: 503, expose: true }
@@ -19,42 +19,26 @@ function ensureInvitationConfigured() {
   }
 }
 
+// SMTP settings. Defaults to Gmail on port 587 (STARTTLS). Override with SMTP_HOST / SMTP_PORT / SMTP_USER / SMTP_PASS
+// when the host blocks Gmail's ports (e.g. Brevo, SendGrid or Mailtrap all accept port 2525).
+const smtpPort = Number(process.env.SMTP_PORT || 587);
 const transporter = nodemailer.createTransport({
-  service: 'gmail',
+  host: process.env.SMTP_HOST || 'smtp.gmail.com',
+  port: smtpPort,
+  secure: smtpPort === 465,
   auth: {
-    user: process.env.EMAIL_USER,
-    pass: process.env.EMAIL_PASS,
+    user: process.env.SMTP_USER || process.env.EMAIL_USER,
+    pass: process.env.SMTP_PASS || process.env.EMAIL_PASS,
   },
   connectionTimeout: 8000,
   greetingTimeout: 8000,
   socketTimeout: 10000,
 });
 
-// Sends through Brevo's HTTPS API when BREVO_API_KEY is set (works on hosts that block SMTP, such as Render's free plan),
-// otherwise falls back to Gmail SMTP.
-async function sendViaBrevo({ to, subject, html }) {
-  const sender = process.env.EMAIL_FROM || process.env.EMAIL_USER;
-  if (!sender) throw new Error('Set EMAIL_FROM to a sender address verified in Brevo.');
-  const response = await fetch('https://api.brevo.com/v3/smtp/email', {
-    method: 'POST',
-    headers: { 'api-key': process.env.BREVO_API_KEY, 'content-type': 'application/json', accept: 'application/json' },
-    body: JSON.stringify({ sender: { name: 'Tap & Go', email: sender }, to: [{ email: to }], subject, htmlContent: html }),
-    signal: AbortSignal.timeout(10000)
-  });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(`Brevo rejected the email (${response.status}): ${data.message || 'unknown error'}`);
-  return data;
-}
-
 async function sendEmail({ to, subject, html }) {
   try {
-    if (process.env.BREVO_API_KEY) {
-      const info = await sendViaBrevo({ to, subject, html });
-      console.log('Email sent via Brevo:', info.messageId);
-      return info;
-    }
     const info = await transporter.sendMail({
-      from: `"Tap & Go" <${process.env.EMAIL_USER}>`,
+      from: `"Tap & Go" <${process.env.EMAIL_FROM || process.env.EMAIL_USER}>`,
       to,
       subject,
       html,
@@ -191,9 +175,9 @@ async function sendStaffCredentials(details) {
 }
 
 function ensureEmailConfigured() {
-  if (!process.env.BREVO_API_KEY && (!process.env.EMAIL_USER || !process.env.EMAIL_PASS)) {
+  if ((!process.env.EMAIL_USER || !process.env.EMAIL_PASS)) {
     throw Object.assign(
-      new Error('Email is not configured. Set BREVO_API_KEY (or EMAIL_USER and EMAIL_PASS) on the backend so login details can be sent.'),
+      new Error('Email is not configured. Set EMAIL_USER and EMAIL_PASS on the backend so login details can be sent.'),
       { status: 503, expose: true }
     );
   }
