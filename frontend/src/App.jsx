@@ -506,7 +506,7 @@ function MobileAccounts({onMessage,role,onRoleChange,standalone=false}){
     <div className="profile-form-actions"><button className="primary-button" disabled={busy||(role==='superagent'?false:!available.length)}>{busy?'Creating...':role==='superagent'?'Create Superagent account':'Create mobile login'}</button></div>
    </form>
    <div className="mobile-account-list-heading"><h3>{standalone?'Existing Superagents':'Existing mobile accounts'}</h3><span>{visibleAccounts.length}</span></div>
-   {standalone?<div className="table-scroll mobile-account-table-wrap"><table className="mobile-account-table"><thead><tr><th>SUPERAGENT</th><th>SIGN-IN EMAIL</th><th>ASSIGNED AGENTS</th><th>STATUS</th><th>ACTIONS</th></tr></thead><tbody>{visibleAccounts.map(account=><tr key={account.id}><td><b>{account.profile?.name||'Profile'}</b></td><td>{account.email}</td><td><details className="superagent-scope"><summary>{account.managedAgents?.length||0} agent(s)</summary>
+   {standalone?<div className="table-scroll mobile-account-table-wrap"><table className="mobile-account-table"><thead><tr><th>SUPERAGENT</th><th>SIGN-IN EMAIL</th><th>ASSIGNED AGENTS</th><th>ACTIONS</th></tr></thead><tbody>{visibleAccounts.map(account=><tr key={account.id}><td><b>{account.profile?.name||'Profile'}</b></td><td>{account.email}</td><td><details className="superagent-scope"><summary>{account.managedAgents?.length||0} agent(s)</summary>
      {editingScope?.accountId===account.id?<>
       <p>Select any number of unassigned agents. An agent can belong to only one active Superagent.</p>
       {availableSuperagentAgents.map(agent=>{
@@ -522,7 +522,7 @@ function MobileAccounts({onMessage,role,onRoleChange,standalone=false}){
        :<p>No agents assigned yet.</p>}
       <button className="row-action" type="button" disabled={busy} onClick={()=>setEditingScope({accountId:account.id,ids:(account.managedAgents||[]).map(item=>String(item._id||item))})}>Edit assignments</button>
      </>}
-    </details></td><td>{account.setupPending?'Pending setup':account.active?'Active':'Disabled'}</td><td className="mobile-account-table-actions"><div className="mobile-account-action-grid"><button className="subtle-button" disabled={busy||!account.active} onClick={()=>setPasswordDirect(account)}>Set password</button><button className="subtle-button" onClick={()=>toggle(account)}>{account.active?'Disable':'Enable'}</button><details className="superagent-scope mobile-account-edit-details"><summary>Edit details</summary>
+    </details></td><td className="mobile-account-table-actions"><div className="mobile-account-action-grid"><button className="subtle-button" disabled={busy||!account.active} onClick={()=>setPasswordDirect(account)}>Set password</button><button className="subtle-button" onClick={()=>toggle(account)}>{account.active?'Disable':'Enable'}</button><details className="superagent-scope mobile-account-edit-details"><summary>Edit details</summary>
      {editingSuperagent?.accountId===account.id?<div className="profile-form">
       <label>Name</label><input maxLength="80" value={editingSuperagent.name} onChange={event=>setEditingSuperagent(current=>({...current,name:event.target.value}))}/>
       <label>Sign-in email</label><input type="email" maxLength="254" value={editingSuperagent.email} onChange={event=>setEditingSuperagent(current=>({...current,email:event.target.value}))}/>
