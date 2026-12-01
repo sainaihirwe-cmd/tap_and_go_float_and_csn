@@ -25,6 +25,9 @@ const transporter = nodemailer.createTransport({
     user: process.env.EMAIL_USER,
     pass: process.env.EMAIL_PASS,
   },
+  connectionTimeout: 8000,
+  greetingTimeout: 8000,
+  socketTimeout: 10000,
 });
 
 async function sendEmail({ to, subject, html }) {
@@ -156,8 +159,14 @@ function buildCredentialsEmail({ email, name, role, password }) {
 
 // Sends the login email + password to the user. Resolves to an error message (or '') so callers can warn the admin without exposing the password.
 async function sendStaffCredentials(details) {
-  try { await sendEmail(buildCredentialsEmail(details)); return ''; }
-  catch (error) { return `The account was created, but the login email could not be sent to ${details.email}. Use Reset password to send new login details.`; }
+  try {
+    await Promise.race([
+      sendEmail(buildCredentialsEmail(details)),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('Email sending timed out.')), 12000))
+    ]);
+    return '';
+  } catch (error) {
+    console.error('Login email failed:', error.message); return `The account was created, but the login email could not be sent to ${details.email}. Use Reset password to send new login details.`; }
 }
 
 function ensureEmailConfigured() {
