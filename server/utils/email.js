@@ -145,13 +145,19 @@ function generateTemporaryPassword() {
 }
 
 // Emails the new account holder their sign-in email and password.
-function sendStaffCredentialsAsync({ email, name, role, password }) {
+function buildCredentialsEmail({ email, name, role, password }) {
   const html = `<p>Hello ${escapeHtml(name || role)},</p>`
     + `<p>Your Tap &amp; Go ${escapeHtml(role)} account has been created by an administrator. Use these details to sign in:</p>`
     + `<p><strong>Email:</strong> ${escapeHtml(email)}<br><strong>Password:</strong> ${escapeHtml(password)}</p>`
     + `<p>Sign in to the Tap &amp; Go app with the email and password above. Please keep them private.</p>`
     + `<p>If you were not expecting this email, contact your administrator.</p>`;
-  sendEmailAsync({ to: email, subject: `Your Tap & Go ${role} account login`, html });
+  return { to: email, subject: `Your Tap & Go ${role} account login`, html };
+}
+
+// Sends the login email + password to the user. Resolves to an error message (or '') so callers can warn the admin without exposing the password.
+async function sendStaffCredentials(details) {
+  try { await sendEmail(buildCredentialsEmail(details)); return ''; }
+  catch (error) { return `The account was created, but the login email could not be sent to ${details.email}. Use Reset password to send new login details.`; }
 }
 
 function ensureEmailConfigured() {
@@ -163,4 +169,4 @@ function ensureEmailConfigured() {
   }
 }
 
-module.exports = { generateTemporaryPassword, sendStaffCredentialsAsync, ensureEmailConfigured, createInvitationToken, ensureInvitationConfigured, sendStaffInvitation, sendStaffInvitationAsync, sendStaffPasswordReset, sendStaffPasswordResetAsync, sendEmail, sendEmailAsync };
+module.exports = { generateTemporaryPassword, sendStaffCredentials, ensureEmailConfigured, createInvitationToken, ensureInvitationConfigured, sendStaffInvitation, sendStaffInvitationAsync, sendStaffPasswordReset, sendStaffPasswordResetAsync, sendEmail, sendEmailAsync };
