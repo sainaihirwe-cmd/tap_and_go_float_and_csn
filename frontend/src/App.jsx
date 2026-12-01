@@ -407,8 +407,8 @@ function MobileAccounts({onMessage,role,onRoleChange,standalone=false}){
    event.preventDefault();setError('');setBusy(true);
    try{
     const body=role==='superagent'
-     ?{role,name:superagentName,managedAgentIds,email}
-     :{role,recordId,email};
+     ?{role,name:superagentName,managedAgentIds,email,password}
+     :{role,recordId,email,password};
     const response=await apiFetch('/api/admin/mobile-accounts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
     const result=await response.json();
     if(!response.ok){
@@ -500,7 +500,7 @@ function MobileAccounts({onMessage,role,onRoleChange,standalone=false}){
      <label htmlFor="mobile-account-profile">Link to profile</label><select id="mobile-account-profile" required value={recordId} onChange={event=>setRecordId(event.target.value)}><option value="">Select a {role}</option>{available.map(record=><option key={record._id} value={record._id}>{record.name}  -  {role==='agent'?record.agent_id:record.distributor_id}</option>)}</select>
      {!available.length&&<p>No unlinked {role} profiles available.</p>}
     </>}
-    <label htmlFor="mobile-account-email">Sign-in email</label><input id="mobile-account-email" type="email" required maxLength="254" value={email} onChange={event=>setEmail(event.target.value)} placeholder="user@company.com"/>
+    <label htmlFor="mobile-account-email">Sign-in email</label><input id="mobile-account-email" type="email" required maxLength="254" value={email} onChange={event=>setEmail(event.target.value)} placeholder="user@company.com"/><label htmlFor="mobile-account-password">Password (optional, min 12 characters)</label><input id="mobile-account-password" type="password" autoComplete="new-password" minLength="12" maxLength="1024" value={password} onChange={event=>setPassword(event.target.value)} placeholder="Leave blank to auto-generate one"/>
     
     {error&&<div className="profile-form-error" role="alert">{error}</div>}
     <div className="profile-form-actions"><button className="primary-button" disabled={busy||(role==='superagent'?false:!available.length)}>{busy?'Creating...':role==='superagent'?'Create Superagent account':'Create mobile login'}</button></div>
@@ -522,7 +522,7 @@ function MobileAccounts({onMessage,role,onRoleChange,standalone=false}){
        :<p>No agents assigned yet.</p>}
       <button className="row-action" type="button" disabled={busy} onClick={()=>setEditingScope({accountId:account.id,ids:(account.managedAgents||[]).map(item=>String(item._id||item))})}>Edit assignments</button>
      </>}
-    </details></td><td>{account.setupPending?'Pending setup':account.active?'Active':'Disabled'}</td><td className="mobile-account-table-actions"><div className="mobile-account-action-grid">{account.setupPending?<button className="subtle-button" disabled={busy||!account.active} onClick={()=>resendInvitation(account)}>Resend setup link</button>:<button className="subtle-button" disabled={busy||!account.active} onClick={()=>resetPassword(account)}>Reset password via email</button>}<button className="subtle-button" disabled={busy||!account.active} onClick={()=>setPasswordDirect(account)}>Set password</button><button className="subtle-button" onClick={()=>toggle(account)}>{account.active?'Disable':'Enable'}</button><details className="superagent-scope mobile-account-edit-details"><summary>Edit details</summary>
+    </details></td><td>{account.setupPending?'Pending setup':account.active?'Active':'Disabled'}</td><td className="mobile-account-table-actions"><div className="mobile-account-action-grid"><button className="subtle-button" disabled={busy||!account.active} onClick={()=>setPasswordDirect(account)}>Set password</button><button className="subtle-button" onClick={()=>toggle(account)}>{account.active?'Disable':'Enable'}</button><details className="superagent-scope mobile-account-edit-details"><summary>Edit details</summary>
      {editingSuperagent?.accountId===account.id?<div className="profile-form">
       <label>Name</label><input maxLength="80" value={editingSuperagent.name} onChange={event=>setEditingSuperagent(current=>({...current,name:event.target.value}))}/>
       <label>Sign-in email</label><input type="email" maxLength="254" value={editingSuperagent.email} onChange={event=>setEditingSuperagent(current=>({...current,email:event.target.value}))}/>
@@ -587,7 +587,7 @@ function NetworkProfileForm({role,record,onCancel,onSaved,onMessage}){
   const submit=async event=>{
    event.preventDefault();setError('');setBusy(true);
    try{
-    const body={name,phone,place,zone,email};
+    const body={name,phone,place,zone,email};if(!record)body.password=password;
     let url=`/api/admin/${kind}`;
     let method='POST';
     if(record){url+=`/${record._id}`;method='PATCH'}
@@ -611,7 +611,7 @@ function NetworkProfileForm({role,record,onCancel,onSaved,onMessage}){
     <label htmlFor="network-zone">{role==='agent'?'Agent zone':'Distributor zone'}</label><input id="network-zone" maxLength="80" value={zone} onChange={event=>setZone(event.target.value)} placeholder="Enter zone manually"/>
    {!record&&role==='agent'&&<><label htmlFor="network-opening-float">Opening float (RWF)</label><input id="network-opening-float" type="number" min="0" step="1" value={openingFloat} onChange={event=>setOpeningFloat(event.target.value)}/></>}
    {!record&&role==='agent'&&<><label htmlFor="network-superagent">Assign Superagent (optional)</label><select id="network-superagent" value={superagentId} onChange={event=>setSuperagentId(event.target.value)}><option value="">Leave unassigned</option>{superagents.map(account=><option key={account.id} value={account.id}>{account.profile?.name||account.email}</option>)}</select><p className="form-hint">A distributor is assigned to a replenishment task after the agent and distributor share recent GPS locations.</p></>}
-    <label htmlFor="network-email">Sign-in email</label><input id="network-email" type="email" autoComplete="email" maxLength="254" required value={email} onChange={event=>setEmail(event.target.value)}/>
+    <label htmlFor="network-email">Sign-in email</label><input id="network-email" type="email" autoComplete="email" maxLength="254" required value={email} onChange={event=>setEmail(event.target.value)}/>{!record&&<><label htmlFor="network-password">Password (optional, min 12 characters)</label><input id="network-password" type="password" autoComplete="new-password" minLength="12" maxLength="1024" value={password} onChange={event=>setPassword(event.target.value)} placeholder="Leave blank to auto-generate one"/></>}
     
     {error&&<div className="profile-form-error" role="alert">{error}</div>}
     <div className="profile-form-actions"><button type="button" className="subtle-button" onClick={onCancel}>Cancel</button><button className="primary-button" disabled={busy}>{busy?'Saving...':record?'Save changes':`Create ${role} & login`}</button></div>

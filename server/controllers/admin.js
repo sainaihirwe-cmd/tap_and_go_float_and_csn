@@ -40,7 +40,7 @@ app.post('/api/admin/mobile-accounts', requireAdmin, async (req, res) => {
     ]);
     if (adminExists || commuterExists) return res.status(409).json({ error: 'This email address is already in use.' });
     ensureEmailConfigured();
-    const loginPassword = generateTemporaryPassword();
+    const loginPassword = providedPassword || generateTemporaryPassword();
     const useProvidedPassword = true;
     if (role === 'superagent') {
       const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
@@ -344,7 +344,7 @@ app.post('/api/admin/agents', requireAdmin, async (req, res) => {
     const openingFloat = Number(req.body?.openingFloat ?? 0);
     if (!Number.isFinite(openingFloat) || openingFloat < 0) return res.status(400).json({ error: 'Opening float must be a non-negative amount.' });
     ensureEmailConfigured();
-    const loginPassword = generateTemporaryPassword();
+    const loginPassword = password || generateTemporaryPassword();
     const useProvidedPassword = true;
     const invite = null;
     const passwordHash = hashPassword(loginPassword);
@@ -434,7 +434,7 @@ app.post('/api/admin/distributors', requireAdmin, async (req, res) => {
     const { email, password } = mobileCredentialsInput(req.body);
     const updates = adminProfileInput(req.body, 'distributor');
     ensureEmailConfigured();
-    const loginPassword = generateTemporaryPassword();
+    const loginPassword = password || generateTemporaryPassword();
     const useProvidedPassword = true;
     const invite = null;
     const passwordHash = hashPassword(loginPassword);
@@ -481,7 +481,7 @@ app.patch('/api/admin/:role(agents|distributors)/:id', requireAdmin, async (req,
     const updates = adminProfileInput(req.body, role);
     const { email, password } = mobileCredentialsInput(req.body);
     const Model = role === 'agent' ? Agent : Distributor;
-    const loginPassword = generateTemporaryPassword();
+    const loginPassword = password || generateTemporaryPassword();
     const useProvidedPassword = true;
     const invite = null;
     const session = await mongoose.startSession();
